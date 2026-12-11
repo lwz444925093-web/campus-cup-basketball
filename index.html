@@ -218,12 +218,10 @@ dialog::backdrop { background:#152d43a6 }
   #leader-results .identity-cell{white-space:normal;overflow-wrap:anywhere}
   .leaderboard-filters{gap:6px}
 }
-#leader-results th,.column-chip{touch-action:pan-y;user-select:none;cursor:grab}
+#leader-results th{touch-action:pan-y;user-select:none;cursor:grab}
 #leader-results th .sort-header{cursor:grab}
-.column-chip{touch-action:none;padding:6px 10px;border:1px solid var(--edge);background:white;border-radius:6px;font:inherit;color:inherit}
+#leader-reset{margin-inline-start:auto;align-self:flex-end}
 .column-drop{outline:2px solid var(--blue);outline-offset:-2px}
-#leader-order{margin-top:10px;font-size:.86rem} #leader-order summary{cursor:pointer;width:fit-content}
-#leader-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 </style>
 </head>
 <body>
@@ -977,10 +975,14 @@ function showLeaderboard(all) {
     leaderSelect("team","球队",[["","所有球队"],...teams])+
     leaderSelect("mode","统计方式",[["average","场均"],["total","总计"]])+
     leaderSelect("metric","排行指标",leaderColumns.map(c=>[c.key,c.label]))+
-    '</div><details id="leader-order"><summary>调整列顺序</summary><div id="leader-chips"></div></details></div><div id="leader-results"></div>'+
+    '<button type="button" class="secondary" id="leader-reset" title="恢复默认列顺序">复位</button></div></div><div id="leader-results"></div>'+
     '<nav class="paging" aria-label="数据榜分页" id="leader-paging" hidden>'+
     '<button type="button" class="secondary" id="leader-prev">上一页</button><span id="leader-page"></span>'+
     '<button type="button" class="secondary" id="leader-next">下一页</button></nav></section>';
+  $("leader-reset").onclick=()=>{
+    try {localStorage.removeItem(columnOrderKey);} catch {}
+    renderLeaderboard(all);
+  };
   $("leader-metric").addEventListener("change",()=>{
     leaderSort.metric=$("leader-metric").value;
     leaderSort.direction="descending";
@@ -1028,8 +1030,6 @@ function applyLeaderOrder(results,columns,all) {
       tr.append(cell);
     }
   }
-  const chips=$("leader-chips");
-  chips.innerHTML=order.map(k=>'<button type="button" class="column-chip" data-column="'+attr(k)+'" title="拖动调整，或按左右方向键">'+esc(columns[keys.indexOf(k)].label)+'</button>').join("");
   function move(from,to) {
     if (from===to) return;
     const position=order.indexOf(to);
@@ -1063,13 +1063,7 @@ function applyLeaderOrder(results,columns,all) {
     surface.onpointerup=surface.onpointercancel=finish;
     surface.onpointerleave=()=>{if(drag&&!drag.active)drag=null;};
   }
-  bind(results.querySelector("thead"));bind(chips);
-  chips.onkeydown=e=>{
-    const k=e.target.dataset.column,i=order.indexOf(k);
-    const next=e.key==="ArrowLeft"?i-1:e.key==="ArrowRight"?i+1:-1;
-    if(i<0||next<0||next>=order.length)return;
-    e.preventDefault();move(k,order[next]);chips.querySelector('[data-column="'+CSS.escape(k)+'"]').focus();
-  };
+  bind(results.querySelector("thead"));
 }
 function renderLeaderboard(all=matches()) {
   const {mode}=leaderFilters;
