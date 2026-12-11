@@ -588,14 +588,14 @@ function detailStatValues(p) {
     missing(p.defensiveRebounds),...statFields.slice(2).map(key=>missing(p[key]))];
 }
 function matchStatsTable(match) {
-  const columns=["球队","号码","球员","出场",...detailStatLabels];
+  const columns=["球队","号码","球员",...detailStatLabels];
   const sides=match.teams.map((t,i)=>{
     const name=matchSideLink("teams",t.id,t.name,i);
     const players=t.players.map(p=>row([
       name,esc(numberLabel(p)),matchSideLink("players",playerKey(p.id),p.name,i),
-      esc(attendance(p.played)),...detailStatValues(p).map(esc)
+      ...detailStatValues(p).map(esc)
     ])).join("");
-    const total=t.totals?'<tr class="total"><td>'+name+'</td><td colspan="3">全队</td>'+
+    const total=t.totals?'<tr class="total"><td>'+name+'</td><td colspan="2">全队</td>'+
       detailStatValues(t.totals).map(value=>'<td>'+esc(value)+'</td>').join("")+'</tr>':"";
     return players+total;
   });
@@ -604,7 +604,6 @@ function matchStatsTable(match) {
     'aria-controls="match-stats" aria-label="球队，'+label+'" title="'+label+'">球队</button>';
   const rowsBySide=sides.map(rows=>rows||'<tr><td colspan="'+columns.length+'">'+empty("本队暂无球员技术统计。")+'</td></tr>');
   const html='<section class="panel match-stats" aria-label="技术统计" id="match-stats">'+
-    '<div class="panel-head"><h2>技术统计</h2><p class="note">1/3 表示 3 投 1 中。得分以正式记分为准，投篮与罚球来自技术台记录，两者可能有差异。</p></div>'+
     (sides.some(Boolean)?table(columns,rowsBySide[0],(name,index)=>
       '<th scope="col">'+(index===0?toggle:esc(name))+'</th>'):empty("本场暂无球员技术统计。"))+'</section>';
   return {html,rowsBySide};
@@ -893,8 +892,8 @@ function showMatch(match) {
 }
 const statFields=["points","rebounds","assists","steals","blocks","turnovers","fouls"];
 const statLabels=["得分","篮板","助攻","抢断","盖帽","失误","犯规"];
-const detailStatLabels=["得分","投篮（中/投）","两分（中/投）","三分（中/投）","罚球（中/投）",
-  "篮板","前场篮板","后场篮板",...statLabels.slice(2)];
+const detailStatLabels=["得分","投篮","两分","三分","罚球",
+  "篮板","前板","后板",...statLabels.slice(2)];
 const leaderFilters=restoreFilters({team:"",mode:"average"},restoredView.leaderFilters);
 if (!["average","total"].includes(leaderFilters.mode)) leaderFilters.mode="average";
 const leaderSort={
