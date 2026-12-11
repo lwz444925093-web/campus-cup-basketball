@@ -591,14 +591,14 @@ function detailStatValues(p) {
     missing(p.defensiveRebounds),...statFields.slice(2).map(key=>missing(p[key]))];
 }
 function matchStatsTable(match) {
-  const columns=["号码","球员",...detailStatLabels];
+  const columns=["球员",...detailStatLabels.filter(label=>label!=="投篮")];
   const sides=match.teams.map((t,i)=>{
     const players=t.players.map(p=>row([
-      esc(numberLabel(p)),matchSideLink("players",playerKey(p.id),p.name,i),
-      ...detailStatValues(p).map(esc)
+      matchSideLink("players",playerKey(p.id),[p.number===""?"":"#"+p.number,p.name].filter(Boolean).join(" "),i),
+      ...detailStatValues(p).filter((_,index)=>index!==1).map(esc)
     ])).join("");
-    const total=t.totals?'<tr class="total"><td colspan="2">全队</td>'+
-      detailStatValues(t.totals).map(value=>'<td>'+esc(value)+'</td>').join("")+'</tr>':"";
+    const total=t.totals?'<tr class="total"><td>全队</td>'+
+      detailStatValues(t.totals).filter((_,index)=>index!==1).map(value=>'<td>'+esc(value)+'</td>').join("")+'</tr>':"";
     return players+total;
   });
   const rowsBySide=sides.map(rows=>rows||'<tr><td colspan="'+columns.length+'">'+empty("本队暂无球员技术统计。")+'</td></tr>');
