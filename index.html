@@ -209,6 +209,15 @@ dialog::backdrop { background:#152d43a6 }
   .court-lines { width:58%; opacity:.65; }
 }
 
+#leader-results .list :is(td,th){padding:7px 4px;font-size:.81rem}
+#leader-results .sort-header span{min-width:0}
+#leader-results th:not([aria-sort]) .sort-header span{display:none}
+@media(max-width:1050px){
+  #leader-results tr>:nth-child(n+4):not(.chosen-metric){display:none}
+  #leader-results .list :is(td,th){padding:7px 3px}
+  #leader-results td:nth-child(2),#leader-results td:nth-child(3){white-space:normal;overflow-wrap:anywhere}
+  .leaderboard-filters{gap:6px}
+}
 </style>
 </head>
 <body>
@@ -886,10 +895,18 @@ const statFields=["points","rebounds","assists","steals","blocks","turnovers","f
 const statLabels=["得分","篮板","助攻","抢断","盖帽","失误","犯规"];
 const detailStatLabels=["得分","投篮","两分","三分","罚球",
   "篮板","前板","后板",...statLabels.slice(2)];
+const shootingFields=[
+  ["twoMade","twoAttempted","twoRate","两分"],
+  ["threeMade","threeAttempted","threeRate","三分"],
+  ["ftm","fta","ftRate","罚球"]
+];
+const leaderColumns=[{key:"games",label:"出场"},...statFields.map((key,i)=>({key,label:statLabels[i]})),
+  ...shootingFields.flatMap(([made,attempt,rate,label])=>[{key:made,label:label+"命中"},{key:rate,label:label+"命中率"}])];
+const leaderFields=[...statFields,...shootingFields.flatMap(([made,attempt])=>[made,attempt])];
 const leaderFilters=restoreFilters({team:"",mode:"average"},restoredView.leaderFilters);
 if (!["average","total"].includes(leaderFilters.mode)) leaderFilters.mode="average";
 const leaderSort={
-  metric:["games",...statFields].includes(restoredView.leaderSort?.metric)?restoredView.leaderSort.metric:"points",
+  metric:leaderColumns.some(c=>c.key===restoredView.leaderSort?.metric)?restoredView.leaderSort.metric:"points",
   direction:restoredView.leaderSort?.direction==="ascending"?"ascending":"descending"
 };
 const leadersPageSize=20;
@@ -903,13 +920,13 @@ function leaderboard(all,{team,mode,metric,direction="descending"}) {
       if (p.played!==true) continue;
       const side=m.teams[i];
       if (!entries.has(id)) {
-        const stats=Object.fromEntries(statFields.map(key=>[key,{sum:0,count:0}]));
+        const stats=Object.fromEntries(leaderFields.map(key=>[key,{sum:0,count:0}]));
         entries.set(id,{player:{...p,id},teams:new Map(),games:0,stats});
       }
       const entry=entries.get(id);
       entry.games++;
       entry.teams.set(side.id,side.name);
-      for (const key of statFields) {
+      for (const key of leaderFields) {
         if (validNumber(p[key])) {
           entry.stats[key].sum+=p[key];
           entry.stats[key].count++;
@@ -917,12 +934,17 @@ function leaderboard(all,{team,mode,metric,direction="descending"}) {
       }
     }
   }
+  for (const e of entries.values()) {
+    for (const [made,attempt,rate] of shootingFields)
+      e.stats[rate]={sum:e.stats[made].sum,count:e.stats[attempt].sum};
+  }
+  const isRate=shootingFields.some(([, , rate])=>rate===metric);
   const sampleCount=entry=>metric==="games"?entry.games:entry.stats[metric].count;
   const ranked=[...entries.values()];
   const compare=(a,b)=>{
     if (metric==="games") return b.games-a.games;
     const x=a.stats[metric], y=b.stats[metric];
-    return mode==="total"?y.sum-x.sum:y.sum*x.count-x.sum*y.count;
+    return mode==="total"&&!isRate?y.sum-x.sum:y.sum*x.count-x.sum*y.count;
   };
   const order=direction==="ascending"?-1:1;
   ranked.sort((a,b)=>Number(sampleCount(b)>0)-Number(sampleCount(a)>0)||
@@ -948,10 +970,17 @@ function showLeaderboard(all) {
   $("page").innerHTML='<section class="panel" aria-label="球员数据榜"><div class="panel-head"><h1>球员数据榜</h1><p class="note">仅统计本库已收录的完赛记录。</p><div class="fields leaderboard-filters">'+
     leaderSelect("team","球队",[["","所有球队"],...teams])+
     leaderSelect("mode","统计方式",[["average","场均"],["total","总计"]])+
+    leaderSelect("metric","排行指标",leaderColumns.map(c=>[c.key,c.label]))+
     '</div></div><div id="leader-results"></div>'+
     '<nav class="paging" aria-label="数据榜分页" id="leader-paging" hidden>'+
     '<button type="button" class="secondary" id="leader-prev">上一页</button><span id="leader-page"></span>'+
     '<button type="button" class="secondary" id="leader-next">下一页</button></nav></section>';
+  $("leader-metric").addEventListener("change",()=>{
+    leaderSort.metric=$("leader-metric").value;
+    leaderSort.direction="descending";
+    leadersPage=0;
+    renderLeaderboard(all);
+  });
   for (const [key,value] of Object.entries(leaderFilters)) {
     const control=$("leader-"+key);
     control.value=value;
@@ -985,8 +1014,7 @@ function renderLeaderboard(all=matches()) {
   leadersPage=Math.min(Math.max(leadersPage,0),pages-1);
   const start=leadersPage*leadersPageSize;
   const columns=[
-    {label:"排名"},{label:"球员"},{label:"球队"},{label:"出场",key:"games"},
-    ...statFields.map((key,i)=>({key,label:statLabels[i]}))
+    {label:"排名"},{label:"球员"},{label:"球队"},...leaderColumns
   ];
   const results=$("leader-results");
   const scrollLeft=results.firstElementChild?.scrollLeft??0;
@@ -995,12 +1023,19 @@ function renderLeaderboard(all=matches()) {
     pick("players",entry.player.id,entry.player.name),
     [...entry.teams].map(([id,name])=>pick("teams",id,name)).join('<span aria-hidden="true"> / </span>'),
     metric==="games"?'<strong class="rank-value">'+entry.games+'</strong>':esc(entry.games),
-    ...statFields.map(key=>{
+    ...leaderColumns.slice(1).map(({key})=>{
       const {sum,count}=entry.stats[key];
-      const value=count?(mode==="total"?sum:(sum/count).toFixed(1)):"—";
+      const shot=shootingFields.find(([made,,rate])=>key===made||key===rate);
+      const format=(n,g)=>mode==="total"?String(n):(n/g).toFixed(1);
+      let value=count?format(sum,count):"—";
+      if (shot && key===shot[2]) value=count?(100*sum/count).toFixed(1)+"%":"—";
+      if (shot && key===shot[0] && count) value+="/"+format(entry.stats[shot[1]].sum,count);
       return key===metric?'<strong class="rank-value">'+esc(value)+'</strong>':esc(value);
     })
   ])).join(""):'<tr><td colspan="'+columns.length+'">'+empty("暂无符合筛选条件的出场记录。")+'</td></tr>',leaderboardHeader);
+  $("leader-metric").value=metric;
+  const col=columns.findIndex(c=>c.key===metric);
+  for (const tr of results.querySelectorAll("tr")) tr.cells[col]?.classList.add("chosen-metric");
   if (results.firstElementChild) results.firstElementChild.scrollLeft=scrollLeft;
   for (const {key} of columns) {
     if (!key) continue;
