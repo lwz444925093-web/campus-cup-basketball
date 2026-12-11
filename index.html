@@ -227,9 +227,7 @@ dialog::backdrop { background:#152d43a6 }
   <header class="cup-hero">
     <div class="court-lines" aria-hidden="true"><i></i><b></b></div>
     <div class="cup-heading">
-      <p>中国海洋大学 · 2026</p>
       <h1>海篮之家</h1>
-      <p id="cup-coverage"></p>
     </div>
   </header>
 </div>
@@ -1033,7 +1031,6 @@ function render() {
   const all=matches();
   const index=catalog(all);
   $("cup-intro").hidden=kind!=="matches"||id!==null;
-  $("cup-coverage").textContent="已收录 "+all.length+" 场比赛 · "+index.foundTeams.size+" 支球队";
   const match=kind==="matches"&&id?all.find(m=>m.id===id):null;
   const activeDirectory=kind==="players"?"teams":kind;
   for (const link of document.querySelectorAll("[data-directory]")) {
