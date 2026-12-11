@@ -77,7 +77,7 @@ input,select { min-width:0; max-width:100%; padding:7px 9px; background:white; c
 .period-scores + .score-plot { border-top:1px solid var(--edge) }
 .period-scores .list th,.period-scores .list td { padding:7px 6px; text-align:right; font-variant-numeric:tabular-nums }
 .period-scores .list th:first-child,.period-scores .list td:first-child { padding-left:14px; text-align:left }
-.period-scores .list th:last-child,.period-scores .list td:last-child { padding-right:14px; font-weight:800 }
+.period-scores .list th:last-child,.period-scores .list td:last-child { padding-right:10px }
 .score-home,.score-home .entity-link { color:#205985 }
 .score-away,.score-away .entity-link { color:#b3261e }
 .score-graph { position:relative; --chart-scale:1 }
@@ -87,12 +87,15 @@ input,select { min-width:0; max-width:100%; padding:7px 9px; background:white; c
 #score-dialog .score-canvas { height:clamp(230px,60dvh,620px); cursor:default }
 .score-cursor { position:absolute; inset:0; pointer-events:none }
 .score-cursor-line { position:absolute; left:var(--cursor-x); top:var(--cursor-top); height:var(--cursor-height); border-left:calc(1px * var(--chart-scale)) dashed #657786 }
-.score-cursor-detail { position:absolute; z-index:1; left:var(--cursor-detail-x); top:var(--cursor-top); width:var(--cursor-detail-width); padding:calc(7px * var(--chart-scale)) calc(9px * var(--chart-scale)); border:1px solid var(--edge); border-radius:6px; background:white; box-shadow:0 2px 6px #152d4320; font-size:calc(.8rem * var(--chart-scale)); font-variant-numeric:tabular-nums }
+.score-cursor-detail { position:absolute; z-index:1; left:var(--cursor-detail-x); top:var(--cursor-top); width:max-content; padding:calc(7px * var(--chart-scale)) calc(9px * var(--chart-scale)); border:1px solid var(--edge); border-radius:6px; background:white; box-shadow:0 2px 6px #152d4320; font-size:calc(.8rem * var(--chart-scale)); font-variant-numeric:tabular-nums }
 .score-cursor-detail time { display:block; margin-bottom:4px; color:var(--muted) }
-.score-cursor-row { display:flex; justify-content:space-between; gap:8px; overflow-wrap:anywhere }
+.score-cursor-row { display:flex; justify-content:space-between; gap:8px; white-space:nowrap }
+.score-cursor-row > * { flex:none }
 .match-stats .total td { background:var(--tint); font-weight:750 }
 .match-stats .list th,.match-stats .list td { white-space:nowrap }
-.stats-team-switch { padding:0; border:0; background:transparent; font:inherit; text-decoration:underline; text-underline-offset:3px }
+.scoreboard .stats-team { border:0; background:transparent; font:inherit; font-weight:750; min-height:44px; padding:4px; overflow-wrap:anywhere; font-size:clamp(1rem,2.4vw,1.25rem) }
+.stats-team[aria-pressed="true"] .team-name > span:last-child { text-decoration:underline; text-underline-offset:4px }
+.stats-team:focus-visible { outline:2px solid currentColor; outline-offset:2px }
 .timeout-markers,.disqualification-markers { position:absolute; inset:0; pointer-events:none }
 .timeout-marker,.disqualification-marker { position:absolute; left:var(--marker-x); top:var(--marker-y); transform:translate(-50%,-50%); display:grid; place-items:center; width:calc(18px * var(--chart-scale)); height:calc(18px * var(--chart-scale)); padding:0; border:0; border-radius:50%; background:transparent; pointer-events:auto }
 .disqualification-marker::before { content:"×"; font:800 calc(16px * var(--chart-scale))/calc(18px * var(--chart-scale)) system-ui,sans-serif; -webkit-text-stroke:calc(1.5px * var(--chart-scale)) white; paint-order:stroke fill }
@@ -588,24 +591,19 @@ function detailStatValues(p) {
     missing(p.defensiveRebounds),...statFields.slice(2).map(key=>missing(p[key]))];
 }
 function matchStatsTable(match) {
-  const columns=["球队","号码","球员",...detailStatLabels];
+  const columns=["号码","球员",...detailStatLabels];
   const sides=match.teams.map((t,i)=>{
-    const name=matchSideLink("teams",t.id,t.name,i);
     const players=t.players.map(p=>row([
-      name,esc(numberLabel(p)),matchSideLink("players",playerKey(p.id),p.name,i),
+      esc(numberLabel(p)),matchSideLink("players",playerKey(p.id),p.name,i),
       ...detailStatValues(p).map(esc)
     ])).join("");
-    const total=t.totals?'<tr class="total"><td>'+name+'</td><td colspan="2">全队</td>'+
+    const total=t.totals?'<tr class="total"><td colspan="2">全队</td>'+
       detailStatValues(t.totals).map(value=>'<td>'+esc(value)+'</td>').join("")+'</tr>':"";
     return players+total;
   });
-  const label=attr("切换到"+match.teams[1].name);
-  const toggle='<button type="button" id="stats-team-switch" class="stats-team-switch score-home" '+
-    'aria-controls="match-stats" aria-label="球队，'+label+'" title="'+label+'">球队</button>';
   const rowsBySide=sides.map(rows=>rows||'<tr><td colspan="'+columns.length+'">'+empty("本队暂无球员技术统计。")+'</td></tr>');
   const html='<section class="panel match-stats" aria-label="技术统计" id="match-stats">'+
-    (sides.some(Boolean)?table(columns,rowsBySide[0],(name,index)=>
-      '<th scope="col">'+(index===0?toggle:esc(name))+'</th>'):empty("本场暂无球员技术统计。"))+'</section>';
+    (sides.some(Boolean)?table(columns,rowsBySide[0]):empty("本场暂无球员技术统计。"))+'</section>';
   return {html,rowsBySide};
 }
 function scoreTimePoints(history) {
@@ -681,6 +679,7 @@ function mountScorePlot(points,timeoutGroups,gameClock=false,disqualifications=[
   }
   const xAt=(time,plot)=>plot.left+(time-origin)/span*(plot.right-plot.left);
   const graph=$("score-graph"), cursor=$("score-cursor");
+  const detail=cursor.querySelector(".score-cursor-detail");
   const cursorTime=$("score-cursor-time");
   const cursorScores=points[0].scores.map((_,side)=>$("score-cursor-value-"+side));
   const cursorClock=new Intl.DateTimeFormat("zh-CN",{hour:"2-digit",minute:"2-digit",second:"2-digit",
@@ -724,14 +723,13 @@ function mountScorePlot(points,timeoutGroups,gameClock=false,disqualifications=[
     const current=points.findLast(point=>at(point)<=time);
     cursorTime.textContent=gameClock?"已用 "+timeoutClockLabel(Math.floor(time/1000)*1000):cursorClock.format(time);
     cursorScores.forEach((node,side)=>{node.textContent=current?.scores[side]??0;});
-    const detailWidth=Math.min(rect.width,160*plot.scale), gap=10*plot.scale;
+    cursor.hidden=false;
+    const detailWidth=detail.offsetWidth, gap=10*plot.scale;
     const detailX=x+gap+detailWidth<=rect.width?x+gap:Math.max(0,x-gap-detailWidth);
     cursor.style.setProperty("--cursor-x",x+"px");
     cursor.style.setProperty("--cursor-top",plot.top+"px");
     cursor.style.setProperty("--cursor-height",plot.bottom-plot.top+"px");
-    cursor.style.setProperty("--cursor-detail-width",detailWidth+"px");
     cursor.style.setProperty("--cursor-detail-x",detailX+"px");
-    cursor.hidden=false;
   });
 
   function draw() {
@@ -831,8 +829,8 @@ function matchPeriodScores(match,history) {
   const periods=match.periodScores?.map((quarter,index)=>[index+1,quarter])??
     (history?[...history.periods].sort((a,b)=>a[0]-b[0]):[]);
   return '<div class="period-scores" role="region" aria-label="分节比分">'+
-    table(["球队",...periods.map(([period])=>periodLabel(period)),"总分"],match.teams.map((t,i)=>row([
-      matchSideLink("teams",t.id,t.name,i),...periods.map(([,quarter])=>esc(quarter[i])),esc(missing(match.scores?.[i]))
+    table(["球队",...periods.map(([period])=>periodLabel(period))],match.teams.map((t,i)=>row([
+      matchSideLink("teams",t.id,t.name,i),...periods.map(([,quarter])=>esc(quarter[i]))
     ])).join(""))+'</div>';
 }
 function matchSideLink(kind,id,name,side,withCrest=false) {
@@ -840,15 +838,21 @@ function matchSideLink(kind,id,name,side,withCrest=false) {
 }
 function showMatch(match) {
   const [home,away]=match.teams;
+  const selectedSide=statsSides.get(match.id)===1?1:0;
+  function statsTeam(team,side) {
+    return '<button type="button" class="stats-team '+(side?"score-away":"score-home")+'" data-side="'+side+
+      '" aria-controls="match-stats" aria-pressed="'+(side===selectedSide)+'" aria-label="'+attr("查看"+team.name+"技术统计")+'">'+
+      teamName(team.id,team.name)+'</button>';
+  }
   const source=match.sourceUrl?'<p class="note"><a class="entity-link" href="'+attr(match.sourceUrl)+
     '" target="_blank" rel="noopener noreferrer">NBA 官方记录册</a></p>':"";
   const header='<section class="panel match-header"><div class="match-meta"><h1>'+
     esc(match.simulation?match.competition:matchTitle(match))+'</h1>'+
     '<p class="note">'+esc(timeLabel(match))+
     (match.simulation?"":(source?'（北京时间）':'')+' · '+statusTag(match.status))+'</p>'+source+'</div>'+
-    '<div class="scoreboard"><div>'+matchSideLink("teams",home.id,home.name,0,true)+'</div>'+
+    '<div class="scoreboard"><div>'+statsTeam(home,0)+'</div>'+
     '<div class="score">'+(match.scores?esc(score(match)):"vs")+'</div>'+
-    '<div>'+matchSideLink("teams",away.id,away.name,1,true)+'</div></div></section>';
+    '<div>'+statsTeam(away,1)+'</div></div></section>';
   const history=scoringHistory(match);
   const points=match.scoreTimeline??scoreTimePoints(history);
   const gameClock=Boolean(match.scoreTimeline&&!match.simulation);
@@ -872,22 +876,15 @@ function showMatch(match) {
   const content='<div class="match-analysis">'+matchScoringFlow(match,points,history,timeoutGroups,disqualifications)+
     stats.html+'</div>';
   $("page").innerHTML=entityPage("matches",match,opposing(match),header,null,content);
-  const toggle=$("stats-team-switch");
-  let statsSide=statsSides.get(match.id)===1?1:0;
-  function showStatsSide() {
-    $("match-stats").querySelector("tbody").innerHTML=stats.rowsBySide[statsSide];
-    toggle.classList.toggle("score-home",statsSide===0);
-    toggle.classList.toggle("score-away",statsSide===1);
-    const label="切换到"+match.teams[1-statsSide].name;
-    toggle.setAttribute("aria-label","球队，"+label);
-    toggle.title=label;
+  const teamButtons=document.querySelectorAll(".scoreboard .stats-team");
+  const statsBody=$("match-stats").querySelector("tbody");
+  function selectStatsSide(side) {
+    if (statsBody) statsBody.innerHTML=stats.rowsBySide[side];
+    statsSides.set(match.id,side);
+    for (const button of teamButtons) button.setAttribute("aria-pressed",String(Number(button.dataset.side)===side));
   }
-  if (toggle&&statsSide===1) showStatsSide();
-  toggle?.addEventListener("click",()=>{
-    statsSide=1-statsSide;
-    statsSides.set(match.id,statsSide);
-    showStatsSide();
-  });
+  if (selectedSide===1) selectStatsSide(1);
+  for (const button of teamButtons) button.addEventListener("click",()=>selectStatsSide(Number(button.dataset.side)));
   if (points) mountScorePlot(points,timeoutGroups,gameClock,disqualifications);
 }
 const statFields=["points","rebounds","assists","steals","blocks","turnovers","fouls"];
