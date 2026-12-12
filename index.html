@@ -613,7 +613,7 @@ function matchStatsTable(match) {
   const rowsBySide=sides.map(rows=>rows||'<tr><td colspan="'+columns.length+'">'+empty("本队暂无球员技术统计。")+'</td></tr>');
   const html='<section class="panel match-stats" aria-label="技术统计" id="match-stats">'+
     (sides.some(Boolean)?table(columns,rowsBySide[0]):empty("本场暂无球员技术统计。"))+
-    '<p class="note" style="margin:8px 16px">正负值为球员在场时本队得分减去对手得分。全队一行显示终场净胜分。</p></section>';
+    '</section>';
   return {html,rowsBySide};
 }
 function scoreTimePoints(history) {
@@ -906,9 +906,10 @@ const shootingFields=[
   ["threeMade","threeAttempted","threeRate","三分"],
   ["ftm","fta","ftRate","罚球"]
 ];
-const leaderColumns=[{key:"games",label:"出场"},...statFields.map((key,i)=>({key,label:statLabels[i]})),
+const leaderColumns=[{key:"games",label:"出场"},{key:"points",label:"得分"},
+  {key:"plusMinus",label:"正负值"},...statFields.slice(1).map((key,i)=>({key,label:statLabels[i+1]})),
   ...shootingFields.flatMap(([made,attempt,rate,label])=>[{key:made,label:label+"命中"},{key:rate,label:label+"命中率"}])];
-const leaderFields=[...statFields,...shootingFields.flatMap(([made,attempt])=>[made,attempt])];
+const leaderFields=[...statFields,"plusMinus",...shootingFields.flatMap(([made,attempt])=>[made,attempt])];
 const leaderFilters=restoreFilters({team:"",mode:"average"},restoredView.leaderFilters);
 if (!["average","total"].includes(leaderFilters.mode)) leaderFilters.mode="average";
 const leaderSort={
@@ -933,7 +934,7 @@ function leaderboard(all,{team,mode,metric,direction="descending"}) {
       entry.games++;
       entry.teams.set(side.id,side.name);
       for (const key of leaderFields) {
-        if (validNumber(p[key])) {
+        if (key==="plusMinus"?Number.isSafeInteger(p[key]):validNumber(p[key])) {
           entry.stats[key].sum+=p[key];
           entry.stats[key].count++;
         }
@@ -1021,6 +1022,8 @@ function applyLeaderOrder(results,columns,all) {
   const keys=columns.map(c=>c.key||c.label);
   let saved=[];
   try {saved=JSON.parse(localStorage.getItem(columnOrderKey))||[];} catch {}
+  if (Array.isArray(saved)&&saved.includes("points")&&!saved.includes("plusMinus"))
+    saved.splice(saved.indexOf("points")+1,0,"plusMinus");
   const order=[...new Set([...(Array.isArray(saved)?saved:[]).filter(k=>keys.includes(k)),...keys])];
   for (const tr of results.querySelectorAll("tr")) {
     const cells=Array.from(tr.cells);
@@ -1089,6 +1092,7 @@ function renderLeaderboard(all=matches()) {
       const shot=shootingFields.find(([made,,rate])=>key===made||key===rate);
       const format=(n,g)=>mode==="total"?String(n):(n/g).toFixed(1);
       let value=count?format(sum,count):"—";
+      if (key==="plusMinus" && sum>0) value="+"+value;
       if (shot && key===shot[2]) value=count?(100*sum/count).toFixed(1)+"%":"—";
       if (shot && key===shot[0] && count) value+="/"+format(entry.stats[shot[1]].sum,count);
       return key===metric?'<strong class="rank-value">'+esc(value)+'</strong>':esc(value);
